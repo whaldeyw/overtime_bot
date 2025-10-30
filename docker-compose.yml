@@ -1,0 +1,56 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: overtime-postgres
+    environment:
+      POSTGRES_DB: mydb
+      POSTGRES_USER: mydb
+      POSTGRES_PASSWORD: password
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --lc-collate=C --lc-ctype=C"
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+    command: >
+      postgres 
+      -c shared_buffers=256MB 
+      -c effective_cache_size=1GB 
+      -c work_mem=16MB 
+      -c maintenance_work_mem=64MB
+      -c timezone=UTC
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mydb -d mydb"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
+  bot:
+    build: .
+    container_name: overtime-bot
+    environment:
+      - TZ=Europe/Moscow
+      - BOT_TOKEN=${BOT_TOKEN}
+      - ADMIN_IDS=${ADMIN_IDS}
+      - POSTGRES_HOST=postgres
+      - POSTGRES_PORT=5432
+      - POSTGRES_DB=mydb
+      - POSTGRES_USER=mydb
+      - POSTGRES_PASSWORD=password
+    depends_on:
+      - postgres
+    volumes:
+      - .:/app
+      - ./logs:/app/logs
+    command: >
+      sh -c "sleep 15 &&
+             python database/create_db.py --tables-only &&
+             python main.py"
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
